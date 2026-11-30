@@ -131,11 +131,14 @@ def run(argv=None) -> int:
         names = {p.name for p in app.files}
         check("en add_dir recursive", "a.jpg" in names and "b.png" in names, str(names))
 
-        # drag-and-drop path
+        # drag-and-drop path (Windows Tk sends brace-quoted paths; backslashes
+        # are escapes unless the path is wrapped in braces)
         before = len(app.files)
-        app.on_drop(SimpleNamespace(data=str(dropped), action="copy"))
+        drop_data = "{" + str(dropped) + "}"
+        app.on_drop(SimpleNamespace(data=drop_data, action="copy"))
         pump(app)
-        check("en on_drop", len(app.files) > before and any(p.name == "dropped.webp" for p in app.files))
+        check("en on_drop", len(app.files) > before and any(p.name == "dropped.webp" for p in app.files),
+              f"n={len(app.files)} data={drop_data}")
         check("en arabic filename listed", any("تجربة" in p.name for p in app.files))
 
         app.lb.selection_clear(0, "end")
