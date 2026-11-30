@@ -39,7 +39,7 @@ jobs:
       - name: Build
         run: python scripts/build.py
 
-      - name: Self-test the frozen exe (engine: batch, Arabic name, missing file)
+      - name: "Self-test the frozen exe (engine: batch, Arabic name, missing file)"
         shell: pwsh
         run: |
           $exe = "build_out/Atlas_BG_Remover/Atlas_BG_Remover.exe"
