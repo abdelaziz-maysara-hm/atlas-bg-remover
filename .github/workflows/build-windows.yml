@@ -3,8 +3,10 @@ name: Build Windows app
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags:
       - "v*"
+  pull_request:
 
 permissions:
   contents: write
@@ -12,6 +14,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -36,18 +39,43 @@ jobs:
       - name: Build
         run: python scripts/build.py
 
-      - name: Self-test the frozen exe
+      - name: Self-test the frozen exe (engine: batch, Arabic name, missing file)
         shell: pwsh
         run: |
           $exe = "build_out/Atlas_BG_Remover/Atlas_BG_Remover.exe"
           $p = Start-Process -FilePath $exe -ArgumentList "--selftest", "$PWD\selftest.json" -Wait -PassThru
           Get-Content selftest.json
           if ($p.ExitCode -ne 0) { throw "selftest failed ($($p.ExitCode))" }
-          # GUI start check: the window must still be alive after 20 s
+
+      - name: GUI start check (window must stay alive 20 s)
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $exe = "build_out/Atlas_BG_Remover/Atlas_BG_Remover.exe"
           $g = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 20
           if ($g.HasExited) { throw "GUI exited early with code $($g.ExitCode)" }
-          Stop-Process -Id $g.Id
+          Stop-Process -Id $g.Id -ErrorAction SilentlyContinue
+
+      - name: GUI drive on the frozen exe (every visible feature, Arabic and English)
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          $env:PYTHONIOENCODING = "utf-8"
+          New-Item -ItemType Directory -Force -Path win_shots | Out-Null
+          $exe = "build_out\Atlas_BG_Remover\Atlas_BG_Remover.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--gui-drive", "$PWD\win_shots" -Wait -PassThru
+          if (Test-Path win_shots\gui_drive.txt) { Get-Content win_shots\gui_drive.txt -Encoding utf8 }
+          if (Test-Path win_shots\gui_drive_report.json) { Get-Content win_shots\gui_drive_report.json -Encoding utf8 }
+          Get-ChildItem win_shots | Format-Table Name, Length
+          if ($p.ExitCode -ne 0) { throw "frozen exe GUI drive failed ($($p.ExitCode))" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshots
+          path: win_shots/
+          if-no-files-found: ignore
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -55,9 +83,20 @@ jobs:
           name: atlas-bg-remover-windows
           path: dist/*.zip
 
+      - name: Write SHA-256 sums (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $z = Get-ChildItem dist\Atlas_BG_Remover_Win.zip | Select-Object -First 1
+          $hash = (Get-FileHash $z.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($z.Name)" | Out-File -Encoding ascii dist\SHA256SUMS.txt
+          Get-Content dist\SHA256SUMS.txt
+
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: |
+            dist/Atlas_BG_Remover_Win.zip
+            dist/SHA256SUMS.txt
           generate_release_notes: true
