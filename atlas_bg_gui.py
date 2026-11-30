@@ -760,6 +760,9 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
         from atlas_bg.selftest import run
         sys.exit(run(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "--gui-drive":
+        from atlas_bg.gui_selftest import run as gui_drive
+        sys.exit(gui_drive(sys.argv[2:]))
     app = App()
     if len(sys.argv) > 1:
         app.add_paths(sys.argv[1:])
